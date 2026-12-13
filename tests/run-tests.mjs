@@ -45,7 +45,7 @@ function fakeSupabase() {
     rpc: (name, args) => { calls.push(['rpc', name, args]);
       return Promise.resolve({ data: name === 'claim_next_agent_job' ? [{ id: 'j1', job_type: 'produce_post' }] : 'ok', error: null }); },
     auth: {
-      signInWithPassword: (c) => { calls.push(['signIn', c.email, c.password]); return Promise.resolve({ data: { session: { user: { id: 'u1', email: c.email } } }, error: null }); },
+      signInWithPassword: (c) => { calls.push(['signIn', c.email, c.password]); const senhas = { 'acesso@postflow-clientes.app': 'CODIGO-CLIENTE', 'jonas@postflow-clientes.app': 'CODIGO-ADMIN' }; return Promise.resolve(senhas[c.email] === c.password ? { data: { session: { user: { id: 'u1', email: c.email } } }, error: null } : { data: {}, error: new Error('Invalid login credentials') }); },
       signOut: () => Promise.resolve({ data: {}, error: null }),
       getSession: () => Promise.resolve({ data: { session: { user: { id: 'u1', email: 'gastroon@gmail.com' } } }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
@@ -69,14 +69,14 @@ await okAsync('sem config fica desligado (modo local)', async () => {
   const { api } = loadIntegration({ url: '', publishableKey: '' });
   assert.equal(api.isConfigured(), false);
 });
-await okAsync('login só por código + perfil', async () => {
+await okAsync('login por código em contas separadas cliente/admin + perfil', async () => {
   const { api, calls } = loadIntegration({ url: 'https://x.supabase.co', publishableKey: 'sb_publishable_teste',
-    accessEmail: 'acesso@postflow-clientes.app' });
+    accessEmails: ['acesso@postflow-clientes.app', 'jonas@postflow-clientes.app'] });
   assert.equal(api.isConfigured(), true);
-  const r = await api.signInWithAccessCode(' codigo-teste ');
+  const r = await api.signInWithAccessCode(' codigo-cliente '); const admin = await api.signInWithAccessCode('codigo-admin'); assert.equal(admin.session.user.email, 'jonas@postflow-clientes.app'); await assert.rejects(() => api.signInWithAccessCode('codigo-errado'));
   assert.equal(r.session.user.email, 'acesso@postflow-clientes.app');
   // Código normalizado e conferido pelo Auth (servidor), nunca no frontend.
-  assert.ok(calls.some((c) => c[0] === 'signIn' && c[2] === 'CODIGO-TESTE'));
+  assert.ok(calls.some((c) => c[0] === 'signIn' && c[2] === 'CODIGO-CLIENTE'));
   const p = await api.myProfile();
   assert.equal(p.is_platform_admin, true);
 });
@@ -106,7 +106,7 @@ await okAsync('lead público vai pela RPC com slug', async () => {
 await okAsync('sem cadastro/senha: só código, link expirado orienta', async () => {
   const { api } = loadIntegration(
     { url: 'https://x.supabase.co', publishableKey: 'sb_publishable_teste',
-      accessEmail: 'acesso@postflow-clientes.app' },
+      accessEmails: ['acesso@postflow-clientes.app', 'jonas@postflow-clientes.app'] },
     '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid');
   assert.equal(api.authCallback().errorCode, 'otp_expired');
   assert.equal(api.signUp, undefined);
