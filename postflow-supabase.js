@@ -153,18 +153,18 @@
     client: init,
     // Acesso só por código, sem cadastro e sem e-mail na tela.
     // O código digitado é conferido NO SERVIDOR: ele é a senha da conta
-    // de acesso (cfg.accessEmail) no Supabase Auth, definida pelo admin
+    // de acesso (cfg.accessEmails: cliente e admin separados) no Auth,
     // no Dashboard. O código não existe em nenhum arquivo do frontend;
     // aqui só vai o que o usuário digitou, direto para o Auth conferir
     // (hash no servidor + limite de tentativas do Supabase).
-    // Normaliza maiúsculas/espaços para o cliente não errar por caixa.
+    // Normaliza maiúsculas/espaços. Só a conta cuja senha confere abre sessão.
     signInWithAccessCode: function (code) {
-      var email = cfg.accessEmail;
-      if (!email) return Promise.reject(new Error('Conta de acesso não configurada.'));
-      return must().auth.signInWithPassword({
-        email: email,
-        password: String(code || '').trim().toUpperCase()
-      }).then(unwrap);
+      var emails = (cfg.accessEmails && cfg.accessEmails.length ? cfg.accessEmails : [cfg.accessEmail]).filter(Boolean);
+      if (!emails.length) return Promise.reject(new Error('Conta de acesso não configurada.'));
+      var password = String(code || '').trim().toUpperCase(); function attempt(i) { return must().auth.signInWithPassword({
+        email: emails[i],
+        password: password
+      }).then(function (r) { if (!r.error) return unwrap(r); if (i + 1 < emails.length) return attempt(i + 1); return unwrap(r); }); } return attempt(0);
     },
     authCallback: function () { return authCallback; },
     signOut: function () { return must().auth.signOut().then(unwrap); },
