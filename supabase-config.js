@@ -1,8 +1,7 @@
 // Config PÚBLICA do Supabase (URL + chave publishable/anon).
-// Preencher depois de criar o projeto postflow-clientes e aplicar a migration.
-// Quem protege os dados é o RLS. NUNCA colocar secret/service_role aqui.
-// Vazio = modo demonstração local (localStorage), sem login.
+// Projeto postflow-clientes. Quem protege os dados é o RLS.
+// NUNCA colocar secret/service_role aqui.
 window.POSTFLOW_SUPABASE_CONFIG = {
-  url: '',
-  publishableKey: ''
+  url: 'https://dzeaiflkuewufnxbhqtw.supabase.co',
+  publishableKey: 'sb_publishable_PnfhzMVDZ5Of__i40H-CwA_dYIoZpZZ'
 };
