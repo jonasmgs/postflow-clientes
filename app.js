@@ -24,7 +24,11 @@ const seed = () => ({
   ]
 });
 
-let db = load();
+const remote = Boolean(window.PostFlowSupabase && window.PostFlowSupabase.isConfigured());
+const captureSlug = new URLSearchParams(location.search).get('capture') || '';
+let session = null;
+let queueJobs = [];
+let db = remote ? {clients:[],accounts:[],orders:[],leads:[]} : load();
 function load(){
   try { const raw = localStorage.getItem(STORAGE_KEY); if(raw) return normalize(JSON.parse(raw)); } catch(e) {}
   return seed();
@@ -33,7 +37,16 @@ function normalize(data){
   const base = seed();
   return {clients:data.clients||base.clients,accounts:data.accounts||[],orders:data.orders||[],leads:data.leads||[]};
 }
-function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); render(); }
+function save(){ if(!remote) localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); render(); }
+async function refreshRemote(){
+  if(!remote || !session) return;
+  const [data, jobs] = await Promise.all([window.PostFlowSupabase.loadAll(), window.PostFlowSupabase.listQueue()]);
+  db = normalize(data); queueJobs = jobs || []; render();
+}
+async function remoteWrite(fn, okMessage){
+  try { await fn(); await refreshRemote(); if(okMessage) toast(okMessage); }
+  catch(e){ console.error(e); toast('Erro: '+(e.message||e)); await refreshRemote().catch(()=>{}); }
+}
 function uid(){ return crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2); }
 function esc(value=''){ return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function clientName(id){ return db.clients.find(c=>c.id===id)?.name || 'Cliente removido'; }
@@ -107,7 +120,19 @@ function renderLeads(){
   const items=db.leads.filter(matches).slice().reverse();
   document.querySelector('#leadsList').innerHTML=items.length?items.map(leadCard).join(''):empty('Nenhum lead encontrado.');
 }
+const JOB_LABELS={produce_post:'Produzir post',publish_post:'Publicar post aprovado',capture_leads:'Captar leads',custom:'Tarefa'};
+const JOB_STATUS={queued:'Na fila',claimed:'Pego pelo Muse',running:'Executando',waiting_approval:'Aguardando aprovação'};
 function renderQueue(){
+  if(remote){
+    const jobs=queueJobs.filter(j=>matches(j));
+    document.querySelector('#queueList').innerHTML=jobs.length?jobs.map(j=>{
+      const order=db.orders.find(o=>o.id===j.post_order_id);
+      return `<article class="row-card"><div><h3>${esc(JOB_LABELS[j.job_type]||j.job_type)}: ${esc(order?order.title:(j.payload&&j.payload.title)||'')}</h3>
+      <p><strong>${esc(clientName(j.client_id))}</strong>${order?' · '+esc(order.platform)+' · '+esc(order.format):''}</p>
+      <div class="meta"><span class="badge amber">${esc(JOB_STATUS[j.status]||j.status)}</span><span class="badge gray">Tentativas: ${j.attempts||0}</span>${order?`<span class="badge gray">Pedido: ${esc(order.status)}</span>`:''}</div></div></article>`;
+    }).join(''):empty('Fila vazia. Pedido novo gera job de produção; aprovado gera job de publicação.');
+    return;
+  }
   const items=db.orders.filter(o=>matches(o)&&o.status==='Aprovado');
   document.querySelector('#queueList').innerHTML=items.length?items.map(o=>orderCard(o,true)).join(''):empty('Nenhum pedido aprovado aguardando publicação.');
 }
@@ -119,7 +144,7 @@ function renderCaptureClients(){
 }
 
 const schemas={
-  client:{title:'cliente',fields:[['name','Nome da empresa','text',true],['segment','Segmento','text'],['contact','Responsável','text'],['phone','Telefone/WhatsApp','tel'],['email','E-mail','email'],['status','Status','select',['Ativo','Pausado','Encerrado']],['notes','Observações','textarea']]},
+  client:{title:'cliente',fields:[['name','Nome da empresa','text',true],['segment','Segmento','text'],['contact','Responsável','text'],['phone','Telefone/WhatsApp','tel'],['email','E-mail','email'],['status','Status','select',['Ativo','Pausado','Encerrado']],['slug','Slug da captação pública','text'],['captureEnabled','Captação pública ativa','select',['false','true']],['notes','Observações','textarea']]},
   account:{title:'conta social',fields:[['clientId','Cliente','client',true],['platform','Plataforma','select',['Instagram','Facebook','TikTok','Google Perfil da Empresa','YouTube','Outra']],['handle','Perfil ou página','text',true],['url','Link do perfil','url'],['access','Método de acesso','select',['Convite de administrador','Acesso assistido','Conexão oficial','A definir']],['status','Status','select',['Pendente','Conectada','Pausada']]]},
   order:{title:'pedido de post',fields:[['clientId','Cliente','client',true],['title','Título do pedido','text',true],['platform','Canal','select',['Instagram','Facebook','Instagram + Facebook','TikTok','Google Perfil da Empresa','Outro']],['format','Formato','select',['Post com arte','Carrossel','Reels','Story','Vídeo','Texto']],['objective','Objetivo','text'],['due','Prazo','date'],['status','Status','select',ORDER_STATUSES],['brief','Briefing','textarea'],['caption','Legenda aprovada','textarea'],['publishedUrl','Link da publicação','url']]},
   lead:{title:'lead',fields:[['clientId','Cliente','client',true],['name','Nome','text',true],['phone','WhatsApp','tel',true],['source','Origem','text'],['status','Status','select',LEAD_STATUSES],['interest','Interesse','textarea']]}
@@ -142,15 +167,23 @@ function openDialog(type,id=null){
   }).join('');
   document.querySelector('#entityDialog').showModal();
 }
-function saveDialog(event){
+async function saveDialog(event){
   event.preventDefault();
   const form=document.querySelector('#entityForm');
   if(!form.reportValidity()) return;
   const data=Object.fromEntries(new FormData(form).entries());
+  if('captureEnabled' in data) data.captureEnabled = data.captureEnabled==='true';
+  document.querySelector('#entityDialog').close();
+  if(remote){
+    const kind=collections[editing.type];
+    await remoteWrite(()=> editing.id
+      ? window.PostFlowSupabase.update(kind,editing.id,data)
+      : window.PostFlowSupabase.create(kind,data), 'Registro salvo no banco.');
+    return;
+  }
   const collection=db[collections[editing.type]];
   if(editing.id){ Object.assign(collection.find(x=>x.id===editing.id),data); }
   else { collection.push({id:uid(),createdAt:new Date().toISOString().slice(0,10),...data}); }
-  document.querySelector('#entityDialog').close();
   save(); toast('Registro salvo.');
 }
 
@@ -159,20 +192,39 @@ document.addEventListener('click',event=>{
   const go=event.target.closest('[data-go]'); if(go){currentView=go.dataset.go;render();return;}
   const create=event.target.closest('[data-create]'); if(create){openDialog(create.dataset.create);return;}
   const edit=event.target.closest('[data-edit]'); if(edit){const [type,id]=edit.dataset.edit.split(':');openDialog(type,id);return;}
-  const del=event.target.closest('[data-delete]'); if(del){const [type,id]=del.dataset.delete.split(':');if(confirm('Excluir este registro?')){db[collections[type]]=db[collections[type]].filter(x=>x.id!==id);save();toast('Registro excluído.');}return;}
+  const del=event.target.closest('[data-delete]'); if(del){const [type,id]=del.dataset.delete.split(':');if(confirm('Excluir este registro?')){if(remote){remoteWrite(()=>window.PostFlowSupabase.remove(collections[type],id),'Registro excluído.');}else{db[collections[type]]=db[collections[type]].filter(x=>x.id!==id);save();toast('Registro excluído.');}}return;}
   const filter=event.target.closest('[data-filter]'); if(filter){orderFilter=filter.dataset.filter;renderOrders();return;}
-  const publish=event.target.closest('[data-publish]'); if(publish){const order=db.orders.find(o=>o.id===publish.dataset.publish);const url=prompt('Cole o link da publicação já feita:');if(url){order.publishedUrl=url;order.status='Publicado';save();toast('Publicação registrada.');}return;}
+  const publish=event.target.closest('[data-publish]'); if(publish){const order=db.orders.find(o=>o.id===publish.dataset.publish);const url=prompt('Cole o link da publicação já feita:');if(url){if(remote){remoteWrite(()=>window.PostFlowSupabase.update('orders',order.id,{publishedUrl:url,status:'Publicado'}),'Publicação registrada.');}else{order.publishedUrl=url;order.status='Publicado';save();toast('Publicação registrada.');}}return;}
 });
 document.addEventListener('change',event=>{
-  if(event.target.matches('[data-order-status]')){db.orders.find(o=>o.id===event.target.dataset.orderStatus).status=event.target.value;save();}
-  if(event.target.matches('[data-lead-status]')){db.leads.find(l=>l.id===event.target.dataset.leadStatus).status=event.target.value;save();}
+  if(event.target.matches('[data-order-status]')){
+    const id=event.target.dataset.orderStatus, status=event.target.value;
+    if(remote) remoteWrite(()=>window.PostFlowSupabase.update('orders',id,{status}),'Status atualizado.');
+    else {db.orders.find(o=>o.id===id).status=status;save();}
+  }
+  if(event.target.matches('[data-lead-status]')){
+    const id=event.target.dataset.leadStatus, status=event.target.value;
+    if(remote) remoteWrite(()=>window.PostFlowSupabase.update('leads',id,{status}),'Status atualizado.');
+    else {db.leads.find(l=>l.id===id).status=status;save();}
+  }
 });
 document.querySelector('#primaryAction').addEventListener('click',()=>openDialog('order'));
 document.querySelector('#globalSearch').addEventListener('input',render);
 document.querySelector('#saveEntityBtn').addEventListener('click',saveDialog);
-document.querySelector('#captureForm').addEventListener('submit',event=>{
+document.querySelector('#captureForm').addEventListener('submit',async event=>{
   event.preventDefault();
   const data=Object.fromEntries(new FormData(event.target).entries());
+  if(remote){
+    const client=db.clients.find(c=>c.id===data.clientId);
+    const slug=captureSlug || (client && client.slug);
+    try{
+      if(slug) await window.PostFlowSupabase.submitPublicLead(slug,data.name,data.phone,data.interest);
+      else await window.PostFlowSupabase.create('leads',{...data,source:'Página de captação',status:'Novo'});
+      event.target.reset(); toast('Solicitação enviada. Obrigado!');
+      if(session) await refreshRemote();
+    }catch(e){ console.error(e); toast('Não foi possível enviar: '+(e.message||e)); }
+    return;
+  }
   db.leads.push({id:uid(),...data,source:'Página de captação',status:'Novo',createdAt:new Date().toISOString().slice(0,10)});
   event.target.reset(); save(); toast('Solicitação enviada. Obrigado!');
 });
@@ -181,7 +233,52 @@ document.querySelector('#exportBtn').addEventListener('click',()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='postflow-clientes-backup.json';a.click();URL.revokeObjectURL(a.href);
 });
 document.querySelector('#importInput').addEventListener('change',async event=>{
+  if(remote){ toast('Importação desligada no modo banco (evita duplicar). Use Exportar para backup.'); event.target.value=''; return; }
   const file=event.target.files[0]; if(!file)return;
   try{db=normalize(JSON.parse(await file.text()));save();toast('Dados importados.');}catch(e){alert('Arquivo inválido.');}
 });
-render();
+document.querySelector('#refreshQueueBtn').addEventListener('click',()=>{
+  if(remote) remoteWrite(async()=>{},'Fila atualizada.'); else renderQueue();
+});
+document.querySelector('#logoutBtn').addEventListener('click',async()=>{
+  await window.PostFlowSupabase.signOut(); session=null; location.reload();
+});
+document.querySelector('#loginForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const data=Object.fromEntries(new FormData(event.target).entries());
+  const err=document.querySelector('#loginError'); err.textContent='';
+  try{
+    const result=await window.PostFlowSupabase.signIn(data.email,data.password);
+    session=result.session;
+    document.querySelector('#loginOverlay').hidden=true;
+    await afterLogin();
+  }catch(e){ err.textContent='Não foi possível entrar: '+(e.message||e); }
+});
+async function afterLogin(){
+  const badge=document.querySelector('#modeBadge');
+  badge.textContent='Banco conectado (Supabase)'; badge.className='badge green';
+  document.querySelector('#userEmail').textContent=session&&session.user?session.user.email:'';
+  document.querySelector('#logoutBtn').hidden=false;
+  await refreshRemote();
+  try{ window.PostFlowSupabase.subscribeChanges(()=>refreshRemote().catch(()=>{})); }catch(e){}
+}
+async function init(){
+  render();
+  if(!remote) return;
+  if(captureSlug){
+    currentView='capture'; render();
+    const select=document.querySelector('#captureForm select[name=clientId]');
+    select.innerHTML=`<option value="">${esc(captureSlug)}</option>`; select.disabled=true;
+    return;
+  }
+  try{
+    session=await window.PostFlowSupabase.getSession();
+    if(session) await afterLogin();
+    else document.querySelector('#loginOverlay').hidden=false;
+  }catch(e){
+    console.error(e);
+    document.querySelector('#loginOverlay').hidden=false;
+    document.querySelector('#loginError').textContent='Erro ao conectar no banco: '+(e.message||e);
+  }
+}
+init();

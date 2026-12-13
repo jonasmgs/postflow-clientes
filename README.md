@@ -11,7 +11,8 @@ Sistema multi-clientes separado da fábrica de apps para organizar empresas, con
 - Registro do link publicado
 - Leads manuais e página pública de captação
 - Busca, edição, exclusão, exportação e importação JSON
-- Dados salvos no navegador (`localStorage`) nesta primeira versão
+- Com Supabase ligado: login por convite, dados no banco com RLS por empresa
+- Sem config: dados salvos no navegador (`localStorage`, demonstração)
 
 ## Segurança
 
@@ -29,6 +30,16 @@ Abra `http://localhost:8000`.
 
 O projeto é estático e já contém `vercel.json`. Depois de conectar a conta Vercel, importe este repositório do GitHub ou execute o deploy do projeto. Não há variáveis de ambiente nesta versão.
 
-## Próxima etapa para produção multiusuário
+## Supabase (código completo, ligando a config)
 
-Migrar `localStorage` para banco hospedado com autenticação, permissões por cliente, armazenamento de artes e fila de execução. A interface e o modelo de dados do MVP já seguem essa separação: `clients`, `accounts`, `orders` e `leads`.
+Banco, login, RLS por empresa, fila do Muse (`agent_jobs`), captação pública
+de leads (`?capture=<slug>`) e bucket privado de artes estão prontos e o app
+já usa o banco quando `supabase-config.js` tem URL + chave publishable:
+tela de login, CRUD no banco, fila real, realtime e logout. Sem config, segue
+em modo demonstração local (`localStorage`), com selo na tela.
+
+- Schema: `supabase/migrations/202612130001_postflow_schema.sql`
+- Teste com a conta do Jonas: `supabase/seed-teste-jonas.sql`
+- Muse operando a fila: `tools/claude-queue.mjs` (chave secreta só por ambiente)
+- Testes: `node tests/run-tests.mjs`
+- Passo a passo e segurança: [`docs/SUPABASE.md`](docs/SUPABASE.md)

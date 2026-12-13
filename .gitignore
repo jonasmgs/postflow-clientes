@@ -1,3 +1,9 @@
 .vercel
 .DS_Store
 *.log
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+*.local.js

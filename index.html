@@ -24,6 +24,11 @@
         <strong>Segurança primeiro</strong>
         <p>Nunca peça ou guarde senha de Facebook/Instagram. Use convite de administrador, acesso assistido ou conexão oficial.</p>
       </div>
+      <div class="user-box">
+        <span id="modeBadge" class="badge amber">Modo demonstração local</span>
+        <p id="userEmail"></p>
+        <button class="btn ghost full" id="logoutBtn" type="button" hidden>Sair</button>
+      </div>
     </aside>
 
     <main class="main">
@@ -86,7 +91,7 @@
       </section>
 
       <section id="view-queue" class="view">
-        <div class="section-head"><div><h2>Fila do Muse</h2><p>Pedidos aprovados e prontos para execução. Publicação real só com cliente e aprovação.</p></div></div>
+        <div class="section-head"><div><h2>Fila do Muse</h2><p>Jobs do banco: produzir post novo e publicar o aprovado. Publicação real só com cliente e aprovação.</p></div><button class="btn ghost" id="refreshQueueBtn" type="button">Atualizar fila</button></div>
         <div id="queueList" class="stack"></div>
       </section>
 
@@ -124,7 +129,21 @@
       <div class="dialog-actions"><button class="btn ghost" value="cancel">Cancelar</button><button class="btn primary" id="saveEntityBtn" value="default">Salvar</button></div>
     </form>
   </dialog>
+  <div id="loginOverlay" class="login-overlay" hidden>
+    <form class="card login-card" id="loginForm">
+      <div class="brand"><span class="brand-mark">P</span><div><strong>PostFlow</strong><small>Clientes &amp; conteúdo</small></div></div>
+      <h2>Entrar</h2>
+      <p>Use a conta do sistema criada por convite. Cliente só vê a própria empresa.</p>
+      <label>E-mail<input name="email" type="email" required autocomplete="username"></label>
+      <label>Senha<input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="btn primary full" type="submit">Entrar</button>
+      <small id="loginError" class="login-error" role="alert"></small>
+    </form>
+  </div>
   <div id="toast" role="status" aria-live="polite"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="postflow-supabase.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
