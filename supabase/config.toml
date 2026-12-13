@@ -16,9 +16,9 @@ major_version = 17
 enabled = true
 site_url = "https://postflow-clientes.vercel.app"
 additional_redirect_urls = ["https://postflow-clientes.vercel.app/**", "http://localhost:8000/**"]
-enable_signup = false
+enable_signup = true
 
 [auth.email]
-enable_signup = false
+enable_signup = true
 double_confirm_changes = true
 enable_confirmations = true
