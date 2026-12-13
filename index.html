@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sistema multi-clientes para pedidos de posts, contas sociais e leads.">
+  <title>PostFlow Clientes</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">P</span><div><strong>PostFlow</strong><small>Clientes & conteúdo</small></div></div>
+      <nav id="mainNav" aria-label="Navegação principal">
+        <button class="nav-item active" data-view="dashboard">Visão geral</button>
+        <button class="nav-item" data-view="clients">Clientes</button>
+        <button class="nav-item" data-view="accounts">Contas sociais</button>
+        <button class="nav-item" data-view="orders">Pedidos de posts</button>
+        <button class="nav-item" data-view="leads">Leads</button>
+        <button class="nav-item" data-view="queue">Fila do Muse</button>
+        <button class="nav-item" data-view="capture">Captação pública</button>
+      </nav>
+      <div class="sidebar-note">
+        <strong>Segurança primeiro</strong>
+        <p>Nunca peça ou guarde senha de Facebook/Instagram. Use convite de administrador, acesso assistido ou conexão oficial.</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Sistema separado da fábrica de apps</p>
+          <h1 id="pageTitle">Visão geral</h1>
+        </div>
+        <div class="top-actions">
+          <input id="globalSearch" type="search" placeholder="Buscar cliente, post ou lead..." aria-label="Buscar">
+          <button class="btn ghost" id="exportBtn" type="button">Exportar dados</button>
+          <label class="btn ghost file-btn">Importar<input id="importInput" type="file" accept="application/json" hidden></label>
+          <button class="btn primary" id="primaryAction" type="button">Novo pedido</button>
+        </div>
+      </header>
+
+      <section id="view-dashboard" class="view active">
+        <div class="stats" id="stats"></div>
+        <div class="grid two">
+          <article class="card">
+            <div class="card-head"><h2>Próximos pedidos</h2><button class="link-btn" data-go="orders">Ver todos</button></div>
+            <div id="upcomingOrders" class="stack"></div>
+          </article>
+          <article class="card">
+            <div class="card-head"><h2>Leads recentes</h2><button class="link-btn" data-go="leads">Ver todos</button></div>
+            <div id="recentLeads" class="stack"></div>
+          </article>
+        </div>
+        <article class="card flow-card">
+          <h2>Como funciona</h2>
+          <ol class="flow">
+            <li><strong>Cliente cadastrado</strong><span>Empresa, contato e canais.</span></li>
+            <li><strong>Pedido criado</strong><span>Tema, formato, prazo e objetivo.</span></li>
+            <li><strong>Muse produz</strong><span>Texto, arte e legenda para aprovação.</span></li>
+            <li><strong>Cliente aprova</strong><span>Nada é publicado sem o OK.</span></li>
+            <li><strong>Publicação e leads</strong><span>Link registrado e interessados acompanhados.</span></li>
+          </ol>
+        </article>
+      </section>
+
+      <section id="view-clients" class="view">
+        <div class="section-head"><div><h2>Clientes</h2><p>Cada empresa tem seus canais, pedidos e leads separados.</p></div><button class="btn primary" data-create="client">Novo cliente</button></div>
+        <div id="clientsGrid" class="grid cards"></div>
+      </section>
+
+      <section id="view-accounts" class="view">
+        <div class="section-head"><div><h2>Contas sociais</h2><p>Registre página/perfil e método de acesso — sem senhas.</p></div><button class="btn primary" data-create="account">Nova conta</button></div>
+        <div id="accountsGrid" class="grid cards"></div>
+      </section>
+
+      <section id="view-orders" class="view">
+        <div class="section-head"><div><h2>Pedidos de posts</h2><p>Do pedido do cliente até a publicação aprovada.</p></div><button class="btn primary" data-create="order">Novo pedido</button></div>
+        <div class="filters" id="orderFilters"></div>
+        <div id="ordersList" class="stack"></div>
+      </section>
+
+      <section id="view-leads" class="view">
+        <div class="section-head"><div><h2>Leads</h2><p>Interessados gerados pelos conteúdos de cada cliente.</p></div><button class="btn primary" data-create="lead">Novo lead</button></div>
+        <div id="leadsList" class="stack"></div>
+      </section>
+
+      <section id="view-queue" class="view">
+        <div class="section-head"><div><h2>Fila do Muse</h2><p>Pedidos aprovados e prontos para execução. Publicação real só com cliente e aprovação.</p></div></div>
+        <div id="queueList" class="stack"></div>
+      </section>
+
+      <section id="view-capture" class="view">
+        <div class="capture-layout">
+          <article class="card capture-copy">
+            <p class="eyebrow">Página de captação</p>
+            <h2>Quer receber uma proposta?</h2>
+            <p>Modelo público para transformar interessados dos posts em leads organizados por cliente.</p>
+            <ul class="check-list">
+              <li>Nome e WhatsApp do interessado</li>
+              <li>Produto ou serviço desejado</li>
+              <li>Cliente de origem identificado</li>
+              <li>Status de atendimento acompanhado</li>
+            </ul>
+          </article>
+          <form class="card form-card" id="captureForm">
+            <h2>Solicitar contato</h2>
+            <label>Cliente/empresa de origem<select name="clientId" required></select></label>
+            <label>Seu nome<input name="name" required autocomplete="name"></label>
+            <label>WhatsApp<input name="phone" required autocomplete="tel" placeholder="(51) 99999-9999"></label>
+            <label>O que você procura?<textarea name="interest" required rows="4" placeholder="Conte o que precisa"></textarea></label>
+            <button class="btn primary full" type="submit">Enviar solicitação</button>
+            <small>Ao enviar, você autoriza o contato sobre esta solicitação.</small>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="entityDialog">
+    <form method="dialog" id="entityForm">
+      <div class="dialog-head"><h2 id="dialogTitle">Novo registro</h2><button class="icon-btn" value="cancel" aria-label="Fechar">×</button></div>
+      <div id="dialogFields" class="dialog-fields"></div>
+      <div class="dialog-actions"><button class="btn ghost" value="cancel">Cancelar</button><button class="btn primary" id="saveEntityBtn" value="default">Salvar</button></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
