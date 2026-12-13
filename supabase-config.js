@@ -4,7 +4,12 @@
 window.POSTFLOW_SUPABASE_CONFIG = {
   url: 'https://dzeaiflkuewufnxbhqtw.supabase.co',
   publishableKey: 'sb_publishable_PnfhzMVDZ5Of__i40H-CwA_dYIoZpZZ',
-  // Conta de acesso do cliente no Supabase Auth. O código de acesso é a
-  // senha dessa conta, definida só no Dashboard — nunca neste arquivo.
-  accessEmail: 'acesso@postflow-clientes.app'
+  // Contas de acesso separadas no Supabase Auth: cliente e admin (Jonas).
+  // O código de cada um é a senha da própria conta, definida só no
+  // Dashboard — nunca neste arquivo. O código do cliente não abre a
+  // conta admin, e o código do admin não abre a conta do cliente.
+  accessEmails: [
+    'acesso@postflow-clientes.app',
+    'jonas@postflow-clientes.app'
+  ]
 };
