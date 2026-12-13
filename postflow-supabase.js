@@ -10,8 +10,8 @@
   var cfg = window.POSTFLOW_SUPABASE_CONFIG || {};
   var client = null;
 
-  // Link de convite/recuperação do Supabase chega no hash da URL
-  // (#access_token=...&type=invite|recovery). Captura ANTES de criar o
+  // Link do e-mail (convite/magic link) chega no hash da URL
+  // (#access_token=...&type=invite|magiclink). Captura ANTES de criar o
   // cliente, porque o supabase-js consome e limpa o hash ao iniciar.
   var authCallback = (function () {
     try {
@@ -151,27 +151,20 @@
   window.PostFlowSupabase = {
     isConfigured: isConfigured,
     client: init,
-    signIn: function (email, password) {
-      return must().auth.signInWithPassword({ email: email, password: password }).then(unwrap);
-    },
-    // Cadastro: conta nova nasce sem empresa (RLS) até o admin ligar em
-    // client_members. E-mail já convidado/cadastrado volta com identities
-    // vazio — a tela orienta usar "primeiro acesso" para definir a senha.
-    signUp: function (email, password) {
-      return must().auth.signUp({
-        email: email, password: password,
-        options: { emailRedirectTo: siteRedirectUrl() }
+    // Acesso só por código, sem cadastro e sem e-mail na tela.
+    // O código digitado é conferido NO SERVIDOR: ele é a senha da conta
+    // de acesso (cfg.accessEmail) no Supabase Auth, definida pelo admin
+    // no Dashboard. O código não existe em nenhum arquivo do frontend;
+    // aqui só vai o que o usuário digitou, direto para o Auth conferir
+    // (hash no servidor + limite de tentativas do Supabase).
+    // Normaliza maiúsculas/espaços para o cliente não errar por caixa.
+    signInWithAccessCode: function (code) {
+      var email = cfg.accessEmail;
+      if (!email) return Promise.reject(new Error('Conta de acesso não configurada.'));
+      return must().auth.signInWithPassword({
+        email: email,
+        password: String(code || '').trim().toUpperCase()
       }).then(unwrap);
-    },
-    // Primeiro acesso (convidado sem senha) e esqueci a senha: o link do
-    // e-mail volta para este site com type=recovery e a tela pede nova senha.
-    requestPasswordReset: function (email) {
-      return must().auth.resetPasswordForEmail(email, {
-        redirectTo: siteRedirectUrl()
-      }).then(unwrap);
-    },
-    updatePassword: function (password) {
-      return must().auth.updateUser({ password: password }).then(unwrap);
     },
     authCallback: function () { return authCallback; },
     signOut: function () { return must().auth.signOut().then(unwrap); },

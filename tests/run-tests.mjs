@@ -45,10 +45,7 @@ function fakeSupabase() {
     rpc: (name, args) => { calls.push(['rpc', name, args]);
       return Promise.resolve({ data: name === 'claim_next_agent_job' ? [{ id: 'j1', job_type: 'produce_post' }] : 'ok', error: null }); },
     auth: {
-      signInWithPassword: (c) => { calls.push(['signIn', c.email]); return Promise.resolve({ data: { session: { user: { id: 'u1', email: c.email } } }, error: null }); },
-      signUp: (c) => { calls.push(['signUp', c.email, c.options && c.options.emailRedirectTo]); return Promise.resolve({ data: { user: { id: 'u2', email: c.email, identities: [{ id: 'i1' }] }, session: null }, error: null }); },
-      resetPasswordForEmail: (email, opts) => { calls.push(['resetPassword', email, opts && opts.redirectTo]); return Promise.resolve({ data: {}, error: null }); },
-      updateUser: (attrs) => { calls.push(['updateUser', Object.keys(attrs)]); return Promise.resolve({ data: { user: { id: 'u1' } }, error: null }); },
+      signInWithPassword: (c) => { calls.push(['signIn', c.email, c.password]); return Promise.resolve({ data: { session: { user: { id: 'u1', email: c.email } } }, error: null }); },
       signOut: () => Promise.resolve({ data: {}, error: null }),
       getSession: () => Promise.resolve({ data: { session: { user: { id: 'u1', email: 'gastroon@gmail.com' } } }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
@@ -72,11 +69,14 @@ await okAsync('sem config fica desligado (modo local)', async () => {
   const { api } = loadIntegration({ url: '', publishableKey: '' });
   assert.equal(api.isConfigured(), false);
 });
-await okAsync('login + perfil admin', async () => {
-  const { api } = loadIntegration({ url: 'https://x.supabase.co', publishableKey: 'sb_publishable_teste' });
+await okAsync('login só por código + perfil', async () => {
+  const { api, calls } = loadIntegration({ url: 'https://x.supabase.co', publishableKey: 'sb_publishable_teste',
+    accessEmail: 'acesso@postflow-clientes.app' });
   assert.equal(api.isConfigured(), true);
-  const r = await api.signIn('gastroon@gmail.com', 'senha-do-teste');
-  assert.equal(r.session.user.email, 'gastroon@gmail.com');
+  const r = await api.signInWithAccessCode(' codigo-teste ');
+  assert.equal(r.session.user.email, 'acesso@postflow-clientes.app');
+  // Código normalizado e conferido pelo Auth (servidor), nunca no frontend.
+  assert.ok(calls.some((c) => c[0] === 'signIn' && c[2] === 'CODIGO-TESTE'));
   const p = await api.myProfile();
   assert.equal(p.is_platform_admin, true);
 });
@@ -103,27 +103,21 @@ await okAsync('lead público vai pela RPC com slug', async () => {
   const rpc = calls.find((c) => c[0] === 'rpc' && c[1] === 'submit_public_lead');
   assert.equal(rpc[2].p_client_slug, 'piloto');
 });
-await okAsync('cadastro, primeiro acesso e definir senha do convite', async () => {
-  const { api, calls } = loadIntegration(
-    { url: 'https://x.supabase.co', publishableKey: 'sb_publishable_teste' },
-    '#access_token=tok&type=invite');
-  assert.equal(api.authCallback().type, 'invite');
-  const su = await api.signUp('novo@exemplo.com', 'senha-teste');
-  assert.equal(su.user.identities.length, 1);
-  assert.ok(calls.some((c) => c[0] === 'signUp' && c[2] === 'https://postflow-clientes.vercel.app/'));
-  await api.requestPasswordReset('gastroon@gmail.com');
-  assert.ok(calls.some((c) => c[0] === 'resetPassword' && c[2] === 'https://postflow-clientes.vercel.app/'));
-  await api.updatePassword('nova-senha-teste');
-  assert.ok(calls.some((c) => c[0] === 'updateUser' && c[1].includes('password')));
-  const expired = loadIntegration(
-    { url: 'https://x.supabase.co', publishableKey: 'sb_publishable_teste' },
+await okAsync('sem cadastro/senha: só código, link expirado orienta', async () => {
+  const { api } = loadIntegration(
+    { url: 'https://x.supabase.co', publishableKey: 'sb_publishable_teste',
+      accessEmail: 'acesso@postflow-clientes.app' },
     '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid');
-  assert.equal(expired.api.authCallback().errorCode, 'otp_expired');
+  assert.equal(api.authCallback().errorCode, 'otp_expired');
+  assert.equal(api.signUp, undefined);
+  assert.equal(api.requestPasswordReset, undefined);
+  const html = read('index.html');
+  assert.ok(!html.includes('Criar conta') && !html.includes('type="email"'), 'sem cadastro/e-mail na tela');
 });
 ok('página tem login, scripts na ordem e fila', () => {
   const html = read('index.html');
   for (const s of ['loginOverlay', 'loginForm', 'logoutBtn', 'refreshQueueBtn', 'captureForm',
-                   'authModeToggle', 'forgotPasswordBtn', 'loginConfirmLabel'])
+                   'loginCodeLabel', 'Código de acesso'])
     assert.ok(html.includes(s), s);
   const order = ['supabase-js@2', 'supabase-config.js', 'postflow-supabase.js', 'app.js']
     .map((s) => html.indexOf(s));
@@ -131,8 +125,8 @@ ok('página tem login, scripts na ordem e fila', () => {
 });
 ok('app liga banco/login/fila/captação e mantém modo local', () => {
   const app = read('app.js');
-  for (const s of ['PostFlowSupabase.isConfigured', 'signIn', 'signUp', 'requestPasswordReset',
-                   'updatePassword', 'set-password', 'authCallback', 'refreshRemote', 'listQueue',
+  for (const s of ['PostFlowSupabase.isConfigured', 'signInWithAccessCode',
+                   'authCallback', 'refreshRemote', 'listQueue',
                    'submitPublicLead', 'captureSlug', 'localStorage'])
     assert.ok(app.includes(s), s);
 });

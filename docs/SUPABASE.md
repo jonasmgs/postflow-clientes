@@ -18,14 +18,15 @@ Link público: `https://postflow-clientes.vercel.app/?capture=empresa-teste`.
 - `supabase/migrations/202612130001_postflow_schema.sql` — schema completo:
   `profiles`, `clients`, `client_members`, `social_accounts`, `post_orders`,
   `leads`, `agent_jobs` (fila do Muse) e `activity_log`.
-- Login Supabase Auth + perfil automático. Tela de acesso com três fluxos:
-  entrar, criar conta (cadastro) e definir senha ao chegar pelo link de
-  convite/recuperação (`type=invite|recovery` no hash); "Primeiro acesso /
-  esqueci a senha" envia link de recuperação para o e-mail. Conta nova ou
-  convidada só enxerga empresa depois do admin ligar em `client_members`
-  (RLS), então cadastro sozinho não libera dado nenhum. Usuário convidado
-  ainda sem senha NÃO entra com senha qualquer: precisa abrir o link do
-  convite ou pedir link em "Primeiro acesso" e definir a senha na tela.
+- Acesso só por código (decisão do Jonas: só o cliente usa): tela com um
+  campo só, sem cadastro, sem e-mail e sem senha. Verificação segura no
+  servidor: o código digitado é a senha da conta de acesso
+  `acesso@postflow-clientes.app` no Supabase Auth (hash + limite de
+  tentativas no servidor); o código não existe em nenhum arquivo do
+  frontend/repositório — só é definido no Dashboard pelo admin e pode ser
+  trocado lá a qualquer momento. Entrada normaliza maiúsculas/espaços.
+  A conta de acesso é ligada à empresa do cliente em `client_members`
+  (`supabase/seed-acesso-cliente.sql`) e só vê essa empresa (RLS).
 - RLS em todas as tabelas: admin da plataforma vê tudo; cada cliente só vê a
   própria empresa (`client_members`); visitante sem login só envia lead pela
   RPC `submit_public_lead` (captação por `slug`, se `capture_enabled`).
@@ -55,15 +56,13 @@ chat. Restam as conferências de login:
    where email = 'EMAIL_DO_JONAS';
    ```
 
-2. No Dashboard → Authentication → URL Configuration (OBRIGATÓRIO para o
-   link do convite/recuperação funcionar): Site URL
-   `https://postflow-clientes.vercel.app` e Redirect URLs
-   `https://postflow-clientes.vercel.app/**`. Sem isso o link do e-mail cai
-   no padrão `http://localhost:3000` e o convidado não consegue definir a
-   senha. O `supabase/config.toml` já traz esses valores, mas ele NÃO se
-   aplica sozinho ao projeto na nuvem — conferir no Dashboard. Depois de
-   ajustar, reenviar o convite ou o usuário pede link em "Primeiro acesso".
-   Clientes são ligados à empresa em `client_members` pelo admin.
+2. Criar a conta de acesso no Dashboard → Authentication → Users → Add
+   user: e-mail `acesso@postflow-clientes.app`, senha = código de acesso
+   definido pelo Jonas (maiúsculas, sem espaços), "Auto Confirm User"
+   marcado. Depois rodar `supabase/seed-acesso-cliente.sql` no SQL Editor
+   (ajustar o slug para a empresa real do cliente). Manter signup público
+   desligado e Site URL `https://postflow-clientes.vercel.app` com Redirect
+   URLs `https://postflow-clientes.vercel.app/**`.
 3. Testar com dois usuários (admin + cliente) provando que um cliente não vê
    o outro. O seed `supabase/seed-teste-jonas.sql` (slug `cliente-piloto`)
    continua disponível; o teste de captação já feito usou `empresa-teste`.

@@ -11,7 +11,7 @@ Sistema multi-clientes separado da fábrica de apps para organizar empresas, con
 - Registro do link publicado
 - Leads manuais e página pública de captação
 - Busca, edição, exclusão, exportação e importação JSON
-- Com Supabase ligado: entrar, criar conta e definir senha pelo link do convite/primeiro acesso; dados no banco com RLS por empresa
+- Com Supabase ligado: acesso só por código (conferido no servidor, sem cadastro/senha); dados no banco com RLS por empresa
 - Sem config: dados salvos no navegador (`localStorage`, demonstração)
 
 ## Segurança
