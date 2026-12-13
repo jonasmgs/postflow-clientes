@@ -132,11 +132,17 @@
   <div id="loginOverlay" class="login-overlay" hidden>
     <form class="card login-card" id="loginForm">
       <div class="brand"><span class="brand-mark">P</span><div><strong>PostFlow</strong><small>Clientes &amp; conteúdo</small></div></div>
-      <h2>Entrar</h2>
-      <p>Use a conta do sistema criada por convite. Cliente só vê a própria empresa.</p>
-      <label>E-mail<input name="email" type="email" required autocomplete="username"></label>
-      <label>Senha<input name="password" type="password" required autocomplete="current-password"></label>
-      <button class="btn primary full" type="submit">Entrar</button>
+      <h2 id="loginTitle">Entrar</h2>
+      <p id="loginHint">Use a conta do sistema criada por convite. Cliente só vê a própria empresa.</p>
+      <label id="loginEmailLabel">E-mail<input name="email" type="email" required autocomplete="username"></label>
+      <label id="loginPasswordLabel">Senha<input name="password" type="password" required autocomplete="current-password" minlength="6"></label>
+      <label id="loginConfirmLabel" hidden>Confirmar senha<input name="confirmPassword" type="password" autocomplete="new-password" minlength="6"></label>
+      <button class="btn primary full" type="submit" id="loginSubmit">Entrar</button>
+      <div class="login-actions">
+        <button class="link-btn" type="button" id="authModeToggle">Criar conta</button>
+        <button class="link-btn" type="button" id="forgotPasswordBtn">Primeiro acesso / esqueci a senha</button>
+      </div>
+      <small id="loginInfo" class="login-info" role="status"></small>
       <small id="loginError" class="login-error" role="alert"></small>
     </form>
   </div>

@@ -243,16 +243,99 @@ document.querySelector('#refreshQueueBtn').addEventListener('click',()=>{
 document.querySelector('#logoutBtn').addEventListener('click',async()=>{
   await window.PostFlowSupabase.signOut(); session=null; location.reload();
 });
+// Modos da tela de acesso: login, cadastro e definir senha (convite/recuperação).
+let authMode='login';
+function setAuthMode(mode,info=''){
+  authMode=mode;
+  const setPassword=mode==='set-password';
+  document.querySelector('#loginTitle').textContent=
+    setPassword?'Definir senha':mode==='signup'?'Criar conta':'Entrar';
+  document.querySelector('#loginHint').textContent=
+    setPassword?'Você chegou pelo link do convite/e-mail. Crie a senha da sua conta para entrar.'
+    :mode==='signup'?'Cadastre e-mail e senha. A conta só enxerga a empresa depois que o administrador ligar seu acesso.'
+    :'Use a conta do sistema criada por convite. Cliente só vê a própria empresa.';
+  document.querySelector('#loginEmailLabel').hidden=setPassword;
+  document.querySelector('#loginEmailLabel input').required=!setPassword;
+  document.querySelector('#loginPasswordLabel').firstChild.textContent=setPassword||mode==='signup'?'Nova senha':'Senha';
+  document.querySelector('#loginPasswordLabel input').autocomplete=setPassword||mode==='signup'?'new-password':'current-password';
+  document.querySelector('#loginConfirmLabel').hidden=!setPassword&&mode!=='signup';
+  document.querySelector('#loginConfirmLabel input').required=setPassword||mode==='signup';
+  document.querySelector('#loginSubmit').textContent=
+    setPassword?'Salvar senha e entrar':mode==='signup'?'Cadastrar':'Entrar';
+  document.querySelector('#authModeToggle').textContent=mode==='signup'?'Já tenho conta':'Criar conta';
+  document.querySelector('#forgotPasswordBtn').hidden=setPassword;
+  document.querySelector('#authModeToggle').hidden=setPassword;
+  document.querySelector('#loginError').textContent='';
+  document.querySelector('#loginInfo').textContent=info;
+  document.querySelector('#loginOverlay').hidden=false;
+}
+function friendlyAuthError(e){
+  const msg=String((e&&e.message)||e||'');
+  if(/invalid login credentials/i.test(msg))
+    return 'E-mail ou senha inválidos. Se você foi convidado e ainda não definiu a senha, toque em “Primeiro acesso / esqueci a senha”.';
+  if(/email not confirmed/i.test(msg))
+    return 'E-mail ainda não confirmado. Abra o link enviado para seu e-mail ou toque em “Primeiro acesso / esqueci a senha”.';
+  if(/signups? not allowed|signup.*disabled/i.test(msg))
+    return 'Cadastro fechado no momento: a entrada é por convite. Use “Primeiro acesso / esqueci a senha” com o e-mail convidado.';
+  if(/password.*(at least|6|weak|short)/i.test(msg))
+    return 'Senha fraca ou curta: use pelo menos 6 caracteres, misturando letras e números.';
+  if(/rate limit|too many/i.test(msg))
+    return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.';
+  return msg;
+}
+document.querySelector('#authModeToggle').addEventListener('click',()=>{
+  setAuthMode(authMode==='signup'?'login':'signup');
+});
+document.querySelector('#forgotPasswordBtn').addEventListener('click',async()=>{
+  const email=document.querySelector('#loginEmailLabel input').value.trim();
+  const err=document.querySelector('#loginError'), info=document.querySelector('#loginInfo');
+  err.textContent=''; info.textContent='';
+  if(!email){ err.textContent='Digite seu e-mail acima primeiro.'; return; }
+  try{
+    await window.PostFlowSupabase.requestPasswordReset(email);
+    info.textContent='Enviamos um link para '+email+'. Abra o e-mail, toque no link e defina sua senha aqui. Confira também o spam.';
+  }catch(e){ err.textContent=friendlyAuthError(e); }
+});
 document.querySelector('#loginForm').addEventListener('submit',async event=>{
   event.preventDefault();
   const data=Object.fromEntries(new FormData(event.target).entries());
-  const err=document.querySelector('#loginError'); err.textContent='';
+  const err=document.querySelector('#loginError'), info=document.querySelector('#loginInfo');
+  err.textContent=''; info.textContent='';
+  const submit=document.querySelector('#loginSubmit'); submit.disabled=true;
   try{
-    const result=await window.PostFlowSupabase.signIn(data.email,data.password);
-    session=result.session;
-    document.querySelector('#loginOverlay').hidden=true;
-    await afterLogin();
-  }catch(e){ err.textContent='Não foi possível entrar: '+(e.message||e); }
+    if(authMode==='set-password'){
+      if(data.password!==data.confirmPassword) throw new Error('As senhas não conferem.');
+      await window.PostFlowSupabase.updatePassword(data.password);
+      session=await window.PostFlowSupabase.getSession();
+      document.querySelector('#loginOverlay').hidden=true;
+      toast('Senha definida. Bem-vindo!');
+      await afterLogin();
+    }else if(authMode==='signup'){
+      if(data.password!==data.confirmPassword) throw new Error('As senhas não conferem.');
+      const result=await window.PostFlowSupabase.signUp(data.email.trim(),data.password);
+      const identities=result&&result.user&&result.user.identities;
+      if(result&&result.user&&Array.isArray(identities)&&identities.length===0){
+        // E-mail já convidado/cadastrado: não cria outra conta nem senha.
+        setAuthMode('login');
+        document.querySelector('#loginEmailLabel input').value=data.email.trim();
+        info.textContent='Este e-mail já tem convite/conta. Toque em “Primeiro acesso / esqueci a senha” para receber o link e definir sua senha.';
+      }else if(result&&result.session){
+        session=result.session;
+        document.querySelector('#loginOverlay').hidden=true;
+        await afterLogin();
+      }else{
+        setAuthMode('login');
+        document.querySelector('#loginEmailLabel input').value=data.email.trim();
+        info.textContent='Conta criada! Confirme pelo link enviado para '+data.email.trim()+' e depois entre aqui.';
+      }
+    }else{
+      const result=await window.PostFlowSupabase.signIn(data.email.trim(),data.password);
+      session=result.session;
+      document.querySelector('#loginOverlay').hidden=true;
+      await afterLogin();
+    }
+  }catch(e){ err.textContent=friendlyAuthError(e); }
+  finally{ submit.disabled=false; }
 });
 async function afterLogin(){
   const badge=document.querySelector('#modeBadge');
@@ -272,12 +355,29 @@ async function init(){
     return;
   }
   try{
+    window.PostFlowSupabase.onAuthChange((newSession,event)=>{
+      if(event==='PASSWORD_RECOVERY'&&newSession){ session=newSession; setAuthMode('set-password'); }
+    });
+    const callback=window.PostFlowSupabase.authCallback();
     session=await window.PostFlowSupabase.getSession();
+    // Tira token/erro do hash da barra de endereço depois de consumido.
+    if(callback) history.replaceState(null,'',location.pathname+location.search);
+    if(callback&&callback.error){
+      setAuthMode('login');
+      document.querySelector('#loginError').textContent=
+        'O link do e-mail expirou ou já foi usado. Toque em “Primeiro acesso / esqueci a senha” para receber um novo.';
+      return;
+    }
+    if(callback&&(callback.type==='invite'||callback.type==='recovery')&&session){
+      // Convidado/recuperação: já tem sessão do link, falta definir a senha.
+      setAuthMode('set-password');
+      return;
+    }
     if(session) await afterLogin();
-    else document.querySelector('#loginOverlay').hidden=false;
+    else setAuthMode('login');
   }catch(e){
     console.error(e);
-    document.querySelector('#loginOverlay').hidden=false;
+    setAuthMode('login');
     document.querySelector('#loginError').textContent='Erro ao conectar no banco: '+(e.message||e);
   }
 }

@@ -10,6 +10,28 @@
   var cfg = window.POSTFLOW_SUPABASE_CONFIG || {};
   var client = null;
 
+  // Link de convite/recuperação do Supabase chega no hash da URL
+  // (#access_token=...&type=invite|recovery). Captura ANTES de criar o
+  // cliente, porque o supabase-js consome e limpa o hash ao iniciar.
+  var authCallback = (function () {
+    try {
+      var hash = (window.location && window.location.hash || '').replace(/^#/, '');
+      if (!hash) return null;
+      var params = new URLSearchParams(hash);
+      if (!params.get('type') && !params.get('error')) return null;
+      return {
+        type: params.get('type') || '',
+        error: params.get('error') || '',
+        errorCode: params.get('error_code') || '',
+        errorDescription: (params.get('error_description') || '').replace(/\+/g, ' ')
+      };
+    } catch (e) { return null; }
+  })();
+
+  function siteRedirectUrl() {
+    return window.location.origin + window.location.pathname;
+  }
+
   function isConfigured() {
     return Boolean(cfg.url && cfg.publishableKey &&
       cfg.url.indexOf('SEU-PROJECT-REF') === -1 &&
@@ -18,7 +40,9 @@
   }
   function init() {
     if (!isConfigured()) return null;
-    if (!client) client = window.supabase.createClient(cfg.url, cfg.publishableKey);
+    if (!client) client = window.supabase.createClient(cfg.url, cfg.publishableKey, {
+      auth: { detectSessionInUrl: true, persistSession: true, autoRefreshToken: true, flowType: 'implicit' }
+    });
     return client;
   }
   function must() {
@@ -130,12 +154,32 @@
     signIn: function (email, password) {
       return must().auth.signInWithPassword({ email: email, password: password }).then(unwrap);
     },
+    // Cadastro: conta nova nasce sem empresa (RLS) até o admin ligar em
+    // client_members. E-mail já convidado/cadastrado volta com identities
+    // vazio — a tela orienta usar "primeiro acesso" para definir a senha.
+    signUp: function (email, password) {
+      return must().auth.signUp({
+        email: email, password: password,
+        options: { emailRedirectTo: siteRedirectUrl() }
+      }).then(unwrap);
+    },
+    // Primeiro acesso (convidado sem senha) e esqueci a senha: o link do
+    // e-mail volta para este site com type=recovery e a tela pede nova senha.
+    requestPasswordReset: function (email) {
+      return must().auth.resetPasswordForEmail(email, {
+        redirectTo: siteRedirectUrl()
+      }).then(unwrap);
+    },
+    updatePassword: function (password) {
+      return must().auth.updateUser({ password: password }).then(unwrap);
+    },
+    authCallback: function () { return authCallback; },
     signOut: function () { return must().auth.signOut().then(unwrap); },
     getSession: function () {
       return must().auth.getSession().then(function (r) { return unwrap(r).session; });
     },
     onAuthChange: function (cb) {
-      return must().auth.onAuthStateChange(function (_event, session) { cb(session); });
+      return must().auth.onAuthStateChange(function (event, session) { cb(session, event); });
     },
     loadAll: loadAll, create: create, update: update, remove: remove,
     listQueue: listQueue, submitPublicLead: submitPublicLead, slugify: slugify,
